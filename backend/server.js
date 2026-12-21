@@ -303,35 +303,43 @@ app.use((error, req, res, next) => {
   });
 });
 
+
 // =====================================
 // 12. SERVER CONFIGURATION
 // =====================================
 
 const PORT = process.env.PORT || 5000;
-const HOST = process.env.HOST || "0.0.0.0";
+
+// Render requires binding to 0.0.0.0
+const HOST = "0.0.0.0";
 
 // =====================================
 // 13. CONNECT DATABASE AND START SERVER
 // =====================================
 
-connectDB()
-  .then(() => {
+const startServer = async () => {
+  try {
+    await connectDB();
+
+    console.log("MongoDB connected successfully");
 
     httpServer.listen(PORT, HOST, () => {
-
       console.log("================================");
-      console.log("MongoDB connected successfully");
-      console.log(`Server running at http://${HOST}:${PORT}`);
-      console.log("CORS enabled for React frontend");
+      console.log("SocialBook Backend Started");
+      console.log(`Listening on ${HOST}:${PORT}`);
+      console.log("Socket.IO enabled");
       console.log("================================");
-
     });
 
-  })
-  .catch((error) => {
+    httpServer.on("error", (error) => {
+      console.error("HTTP Server Error:", error);
+      process.exit(1);
+    });
 
-    console.error("Failed to start server:", error.message);
-
+  } catch (error) {
+    console.error("Failed to start server:", error);
     process.exit(1);
+  }
+};
 
-  });
+startServer();
