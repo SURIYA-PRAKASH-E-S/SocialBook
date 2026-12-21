@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Col, Container, Form, Image, InputGroup, Row } from 'react-bootstrap';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
@@ -52,42 +52,7 @@ function Messages() {
             )
         );
 
-    useEffect(() => {
-        if (!userInfo) {
-            navigate('/login');
-            return undefined;
-        }
-        const socket = io(socketUrl, {
-            auth: { token: userInfo.token }
-        });
-        socketRef.current = socket;
-
-        socket.on('presence:update', ({ userId, online }) => {
-            setOnlineUsers((current) => ({ ...current, [userId]: online }));
-        });
-        socket.on('message:new', (message) => {
-            setMessages((current) => {
-                if (
-                    activeConversationRef.current &&
-                    message.conversation === activeConversationRef.current._id
-                ) {
-                    return [...current, message];
-                }
-                return current;
-            });
-            loadConversations();
-        });
-        socket.on('typing', ({ conversationId, typing: isTyping }) => {
-            if (activeConversation && conversationId === activeConversation._id) {
-                setTyping(isTyping);
-            }
-        });
-        socket.on('message:error', ({ message }) => setError(message));
-
-        return () => socket.disconnect();
-    }, [socketUrl, userInfo.token]);
-
-    const loadConversations = async () => {
+    const loadConversations = useCallback(async () => {
         try {
             setLoading(true);
             setError(null);
@@ -117,18 +82,54 @@ function Messages() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [config, searchParams]);
+
+    useEffect(() => {
+        if (!userInfo) {
+            navigate('/login');
+            return undefined;
+        }
+        const socket = io(socketUrl, {
+            auth: { token: userInfo.token }
+        });
+        socketRef.current = socket;
+
+        socket.on('presence:update', ({ userId, online }) => {
+            setOnlineUsers((current) => ({ ...current, [userId]: online }));
+        });
+        socket.on('message:new', (message) => {
+            setMessages((current) => {
+                if (
+                    activeConversationRef.current &&
+                    message.conversation === activeConversationRef.current._id
+                ) {
+                    return [...current, message];
+                }
+                return current;
+            });
+            loadConversations();
+        });
+        socket.on('typing', ({ conversationId, typing: isTyping }) => {
+            const currentConversation = activeConversationRef.current;
+            if (currentConversation && conversationId === currentConversation._id) {
+                setTyping(isTyping);
+            }
+        });
+        socket.on('message:error', ({ message }) => setError(message));
+
+        return () => socket.disconnect();
+    }, [socketUrl, userInfo, navigate, loadConversations]);
 
     useEffect(() => {
         loadConversations();
-    }, []);
+    }, [loadConversations]);
 
     useEffect(() => {
+        activeConversationRef.current = activeConversation;
         if (!activeConversation) {
             setMessages([]);
             return;
         }
-        activeConversationRef.current = activeConversation;
         const participants = activeConversation.participants;
         const participantIsMissing =
             !Array.isArray(participants) ||
@@ -167,7 +168,7 @@ function Messages() {
             }
         };
         loadMessages();
-    }, [activeConversation, config]);
+    }, [activeConversation, config, userInfo?._id]);
 
     const sendMessage = (event) => {
         event.preventDefault();
